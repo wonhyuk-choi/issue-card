@@ -283,6 +283,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
   var view = (function () { try { return JSON.parse(ls('view')) || {}; } catch (e) { return {}; } })();
   if (view.mode !== 'cn') view.mode = 'paper';
   if (typeof view.zoom !== 'number') view.zoom = 1;
+  if (['all', 'news', 'quiz'].indexOf(view.show) < 0) view.show = 'all'; // 보는 내용: 전체 / 이슈만 / 상식 퀴즈만
   function applyView() { document.documentElement.style.setProperty('--zoom', String(view.zoom)); ls('view', JSON.stringify(view)); }
   applyView();
   function sheetHtml() {
@@ -291,6 +292,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     var onIssue = slides[i] && slides[i].type === 'issue';
     return '<div class="sheet" role="dialog" aria-label="설정"><h3>설정</h3>' +
       '<b>보기 방식</b>' + seg('mode', [['카드뉴스', 'cn'], ['신문', 'paper']]) +
+      '<b>보는 내용</b>' + seg('show', [['전체', 'all'], ['이슈만', 'news'], ['상식 퀴즈만', 'quiz']]) +
       '<b>글자 크기</b>' + seg('zoom', ZOOMS) +
       '<p class="sum">고르면 바로 바뀌어요.' + (onIssue ? '' : ' 보기 방식은 표지 말고 이슈 카드에서 달라 보여요.') + '</p>' +
       '<b>맞춤 설정</b>' + mine + '<button type="button" class="rbtn small" data-act="edit-profile">직업 · 관심분야 · 알림 시간 ' + (form ? '바꾸기' : '정하기') + '</button>' +
@@ -309,6 +311,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
       if (b) {
         var k = b.getAttribute('data-k'), v = b.getAttribute('data-v');
         view[k] = k === 'zoom' ? parseFloat(v) : v; applyView();
+        if (k === 'show' && raw) { i = 0; setData(raw, true); }
         Array.prototype.forEach.call(back.querySelectorAll('[data-k="' + k + '"]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
         if (data) render(false);
         setTimeout(function () { back.remove(); }, 250); // 바로 닫아서 바뀐 화면이 보이게
@@ -389,10 +392,14 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     raw = d;
     var mine = !!profileId || !form;
     data = mine ? d : Object.assign({}, d, { issues: d.issues.filter(function (x) { return x.cat !== 'job'; }) });
-    slides = (showSetup ? [{ type: 'setup' }] : []).concat([{ type: 'cover' }], data.issues.map(function (x) { return Object.assign({ type: 'issue' }, x); }), (data.quiz && data.quiz.length ? [{ type: 'quiz' }] : []), [{ type: 'end' }]);
+    var hasQuiz = !!(data.quiz && data.quiz.length);
+    var show = view.show === 'quiz' && !hasQuiz ? 'all' : view.show; // 퀴즈가 없는 날은 전체로
+    slides = (showSetup ? [{ type: 'setup' }] : []).concat(show === 'quiz' ? [] : [{ type: 'cover' }],
+      show === 'quiz' ? [] : data.issues.map(function (x) { return Object.assign({ type: 'issue' }, x); }),
+      hasQuiz && show !== 'news' ? [{ type: 'quiz' }] : [], [{ type: 'end' }]);
     if (changed && !keepPos) {
       i = 0;
-      var saved = parseInt(ls('issue-pos-' + d.generatedAt), 10);
+      var saved = parseInt(ls('issue-pos-' + view.show + d.generatedAt), 10);
       if (saved > 0 && saved < slides.length) i = saved;
     }
     if (i >= slides.length) i = 0;
@@ -637,7 +644,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     if (s.type === 'cover') {
       var toc = data.issues.map(function (x, k) {
         return '<li><button type="button" data-jump="' + (C + k + 1) + '" style="--c:' + col(x.cat) + '"><span class="n">' + String(k + 1).padStart(2, '0') + '</span><span>' + esc(x.title) + '</span></button></li>';
-      }).join('') + (data.quiz && data.quiz.length ? '<li><button type="button" data-jump="' + (C + data.issues.length + 1) + '" style="--c:var(--c-trend)"><span class="n">🧠</span><span>오늘의 상식 퀴즈 ' + data.quiz.length + '문제</span></button></li>' : '');
+      }).join('') + (data.quiz && data.quiz.length && view.show !== 'news' ? '<li><button type="button" data-jump="' + (C + data.issues.length + 1) + '" style="--c:var(--c-trend)"><span class="n">🧠</span><span>오늘의 상식 퀴즈 ' + data.quiz.length + '문제</span></button></li>' : '');
       return '<div class="stripe" style="--cat:var(--ink)"></div><div class="inner">' +
         '<div class="date">' + esc(data.date) + ' · ' + esc(timeLabel(mySched())) + ' 브리핑</div>' +
         '<h1>' + esc(data.headline) + '</h1>' +
@@ -647,7 +654,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     if (s.type === 'end') {
       return '<div class="stripe" style="--cat:var(--ink)"></div><div class="inner">' +
         '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>' +
-        '<h2>오늘 이슈 ' + data.issues.length + '개를 모두 봤어요</h2>' +
+        '<h2>' + (slides[C] && slides[C].type === 'quiz' ? '오늘 상식 퀴즈를 모두 풀었어요' : '오늘 이슈 ' + data.issues.length + '개를 모두 봤어요') + '</h2>' +
         '<p>다음 브리핑은 ' + esc(schedLabel()) + '에 도착합니다.' + (mySched().holidays !== false ? '<br>공휴일에는 쉬어 갑니다.' : '') + '</p>' +
         '<div class="controls" style="grid-template-columns:1fr;width:100%"><button type="button" data-jump="' + C + '">처음부터 다시 보기</button></div>' + refreshBlock() + '</div>';
     }
@@ -715,7 +722,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     document.getElementById('count').textContent = !data ? '' : (t === 'cover' ? '표지' : (t === 'quiz' ? '상식 퀴즈' : (t === 'end' ? '끝' : (t === 'setup' ? '맞춤 설정' : (i - (showSetup ? 1 : 0)) + ' / ' + data.issues.length))));
     document.getElementById('prev').disabled = i === 0;
     document.getElementById('next').disabled = i === slides.length - 1;
-    if (data) ls('issue-pos-' + data.generatedAt, String(i));
+    if (data) ls('issue-pos-' + view.show + data.generatedAt, String(i));
   }
 
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
