@@ -133,6 +133,17 @@ ul.pts li::before { content: ""; position: absolute; left: 2px; top: .7em; width
 @keyframes qzin { from { opacity: 0; transform: translateY(4px); } }
 .qz-ans b { font-size: 20px; color: var(--cat); word-break: keep-all; }
 .qz-ans p { margin: 0; font-size: 14.5px; line-height: 1.6; word-break: keep-all; }
+.qz-score { font: 600 14px var(--f-text); color: var(--cat); margin: -4px 0 0; }
+.qz-ch { display: grid; gap: 8px; }
+.qz-ch button { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: baseline; text-align: left; padding: 11px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: 500 15px/1.45 var(--f-text); cursor: pointer; word-break: keep-all; }
+.qz-ch button .n { font: 700 13px var(--f-num); color: var(--muted); }
+.qz-ch button.ok { border-color: #1f9d55; background: color-mix(in srgb, #1f9d55 14%, var(--card)); }
+.qz-ch button.bad { border-color: #d64545; background: color-mix(in srgb, #d64545 14%, var(--card)); }
+.qz-ch button.ok .n, .qz-ch button.bad .n { color: var(--ink); }
+.qz-ch button:disabled { cursor: default; color: var(--ink); opacity: 1; }
+.qz.done:not(.right) .qz-ch button:not(.ok):not(.bad) { opacity: .55; }
+.qz-res { font-size: 16px; font-weight: 700; }
+.qz-res.r { color: #1f9d55; } .qz-res.w { color: #d64545; }
 
 .end .inner { align-content: center; min-height: 100%; box-sizing: border-box; text-align: center; justify-items: center; }
 .end h2 { font-size: 24px; }
@@ -387,6 +398,8 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
   }
   var sched = null;
   var qOpen = {}; // 정답을 연 퀴즈 (다시 그려도 열린 채로)
+  var qPick = {}; // 객관식에서 고른 번호 (날짜별로 기기에 저장)
+  function loadPicks() { try { qPick = JSON.parse(ls('quiz-pick-' + data.generatedAt)) || {}; } catch (e) { qPick = {}; } }
   var noFile = {}; // 아직 맞춤 카드가 없는 사람은 기본 카드(p1)를 보여 줌
   function dataFile() { var f = 'data/' + (profileId || 'p1') + '.json'; return noFile[f] ? 'data/p1.json' : f; }
   function mySched() { return sched || (form && form.schedule) || DEFAULT_SCHED; }
@@ -675,13 +688,26 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
         '<div class="controls" style="grid-template-columns:1fr;width:100%"><button type="button" data-jump="' + C + '">처음부터 다시 보기</button></div>' + refreshBlock() + '</div>';
     }
     if (s.type === 'quiz') {
+      if (qPick.__g !== data.generatedAt) { loadPicks(); qPick.__g = data.generatedAt; }
+      var right = 0, tried = 0;
       var qs = s.items.map(function (q, k) {
-        return '<div class="qz' + (qOpen[data.generatedAt + s.key + k] ? ' open' : '') + '"><div class="qz-top"><span class="ic" aria-hidden="true">' + esc(q.icon || '❓') + '</span>Q' + (k + 1) + (q.label ? ' · ' + esc(q.label) : '') + '</div>' +
-          '<p class="qz-q">' + esc(q.q) + '</p>' +
-          '<button type="button" class="qz-btn" data-reveal="' + s.key + k + '">눌러서 정답 보기</button>' +
-          '<div class="qz-ans"><b>' + esc(q.a) + '</b>' + (q.explain ? '<p>' + esc(q.explain) + '</p>' : '') + '</div></div>';
+        var id = s.key + k, top = '<div class="qz-top"><span class="ic" aria-hidden="true">' + esc(q.icon || '❓') + '</span>Q' + (k + 1) + (q.label ? ' · ' + esc(q.label) : '') + '</div><p class="qz-q">' + esc(q.q) + '</p>';
+        var ex = q.explain ? '<p>' + esc(q.explain) + '</p>' : '';
+        if (!Array.isArray(q.choices) || q.choices.length < 2) {
+          return '<div class="qz' + (qOpen[data.generatedAt + id] ? ' open' : '') + '">' + top +
+            '<button type="button" class="qz-btn" data-reveal="' + id + '">눌러서 정답 보기</button><div class="qz-ans"><b>' + esc(q.a) + '</b>' + ex + '</div></div>';
+        }
+        var pk = qPick[id], done = typeof pk === 'number', ok = done && pk === q.answer;
+        if (done) { tried++; if (ok) right++; }
+        var ch = q.choices.map(function (c, ci) {
+          var cls = done ? (ci === q.answer ? ' class="ok"' : (ci === pk ? ' class="bad"' : '')) : '';
+          return '<button type="button"' + cls + ' data-pick="' + id + '" data-c="' + ci + '"' + (done ? ' disabled' : '') + '><span class="n">' + '①②③④⑤'.charAt(ci) + '</span><span>' + esc(c) + '</span></button>';
+        }).join('');
+        return '<div class="qz' + (done ? ' done' : '') + (ok ? ' right' : '') + '">' + top + '<div class="qz-ch">' + ch + '</div>' +
+          (done ? '<div class="qz-ans" style="display:grid"><span class="qz-res ' + (ok ? 'r">⭕ 정답이에요!' : 'w">❌ 틀렸어요. 정답은 ' + '①②③④⑤'.charAt(q.answer) + ' ' + esc(q.choices[q.answer])) + '</span>' + ex + '</div>' : '') + '</div>';
       }).join('');
-      return '<div class="stripe"></div><div class="inner"><h2>' + esc(s.title) + '</h2><p class="qz-sub">먼저 생각해 보고, 눌러서 정답을 확인하세요.</p>' + qs + '</div>';
+      var score = tried ? '<p class="qz-score">' + s.items.length + '문제 중 ' + tried + '문제 풀이 · ' + right + '개 정답</p>' : '';
+      return '<div class="stripe"></div><div class="inner"><h2>' + esc(s.title) + '</h2><p class="qz-sub">보기를 누르면 바로 채점하고 해설을 보여 줘요.</p>' + score + qs + '</div>';
     }
     var src = (s.sources || []).map(function (x) { return '<a href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a>'; }).join('');
     if (view.mode === 'cn') {
@@ -834,6 +860,8 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     el.addEventListener('pointercancel', end);
     el.addEventListener('click', function (e) {
       if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; return; }
+      var qp = e.target.closest('[data-pick]');
+      if (qp) { qPick[qp.getAttribute('data-pick')] = +qp.getAttribute('data-c'); var sv = Object.assign({}, qPick); delete sv.__g; ls('quiz-pick-' + data.generatedAt, JSON.stringify(sv)); render(false); return; }
       var rv = e.target.closest('[data-reveal]');
       if (rv) { qOpen[data.generatedAt + rv.getAttribute('data-reveal')] = 1; rv.parentNode.classList.add('open'); return; }
       var dd = e.target.closest('[data-day]');
