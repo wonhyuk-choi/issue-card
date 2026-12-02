@@ -183,6 +183,8 @@ body.in-setup .app { grid-template-rows: auto 1fr; }
 .setup input, .setup textarea { font: 400 16px/1.5 var(--f-text); color: var(--ink); background: var(--soft); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; }
 .setup textarea { min-height: 72px; resize: vertical; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.igrp { display: grid; gap: 6px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 14px; }
+.igrp > span { font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .chips button { font: 500 14px var(--f-text); color: var(--ink); background: var(--card); border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 12px; cursor: pointer; }
 .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .linkbtn { background: none; border: 0; padding: 4px 0; color: var(--accent); font: 600 13.5px var(--f-text); text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
@@ -267,7 +269,13 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
   var CLAUDE_REFRESH_URL = 'https://claude.ai/artifact/BoJLPa1UdMstYCaAk2Dr1k';
   var catVar = { econ: '--c-econ', pol: '--c-pol', soc: '--c-soc', world: '--c-world', tech: '--c-tech', sec: '--c-sec', biz: '--c-biz', job: '--c-job', ent: '--c-ent', trend: '--c-trend' };
   var raw = null, data = null, slides = [{ type: 'loading' }], i = 0, cur;
-  var INTERESTS = ['경제·금리·환율', '정치·사회', '국제', '반도체·전자', 'IT·AI·소프트웨어', '제조·스마트팩토리', '에너지·전력', '자동차·모빌리티', '건설·부동산', '금융·투자', '바이오·헬스케어', '유통·소비재', '공공·교육', '게임·콘텐츠', '연예·방송', '영화·드라마·OTT', '음악·공연', '인터넷 밈·트렌드', '스포츠', '여행·맛집', '패션·뷰티', '생활 꿀팁·쇼핑', '취업·이직'];
+  var HIST = '한국사 퀴즈 (한능검 1급)';
+  var INTEREST_GROUPS = [
+    ['📰 시사·경제', ['경제·금리·환율', '정치·사회', '국제', '금융·투자', '건설·부동산']],
+    ['🏭 산업·기술', ['반도체·전자', 'IT·AI·소프트웨어', '제조·스마트팩토리', '에너지·전력', '자동차·모빌리티', '바이오·헬스케어', '유통·소비재', '공공·교육', '게임·콘텐츠']],
+    ['🎓 취업·자격증', ['취업·이직', HIST]],
+    ['☕ 가볍게', ['연예·방송', '영화·드라마·OTT', '음악·공연', '인터넷 밈·트렌드', '스포츠', '여행·맛집', '패션·뷰티', '생활 꿀팁·쇼핑']]
+  ];
   var profileId = ls('profile-id') || null, profileChecked = false, showSetup = false, srvProfile = null;
   var form = (function () { try { return JSON.parse(ls('profile-local')) || null; } catch (e) { return null; } })();
   var stage = document.getElementById('stage');
@@ -292,7 +300,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     var onIssue = slides[i] && slides[i].type === 'issue';
     return '<div class="sheet" role="dialog" aria-label="설정"><h3>설정</h3>' +
       '<b>보기 방식</b>' + seg('mode', [['카드뉴스', 'cn'], ['신문', 'paper']]) +
-      '<b>보는 내용</b>' + seg('show', [['전체', 'all'], ['이슈만', 'news'], ['상식 퀴즈만', 'quiz']]) +
+      '<b>보는 내용</b>' + seg('show', [['전체', 'all'], ['이슈만', 'news'], ['퀴즈만', 'quiz']]) +
       '<b>글자 크기</b>' + seg('zoom', ZOOMS) +
       '<p class="sum">고르면 바로 바뀌어요.' + (onIssue ? '' : ' 보기 방식은 표지 말고 이슈 카드에서 달라 보여요.') + '</p>' +
       '<b>맞춤 설정</b>' + mine + '<button type="button" class="rbtn small" data-act="edit-profile">직업 · 관심분야 · 알림 시간 ' + (form ? '바꾸기' : '정하기') + '</button>' +
@@ -392,11 +400,15 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     raw = d;
     var mine = !!profileId || !form;
     data = mine ? d : Object.assign({}, d, { issues: d.issues.filter(function (x) { return x.cat !== 'job'; }) });
-    var hasQuiz = !!(data.quiz && data.quiz.length);
+    var wantHist = !form || (form.interests || []).indexOf(HIST) >= 0; // 한국사는 관심분야에서 고른 사람만
+    var qset = [];
+    if (data.quiz && data.quiz.length) qset.push({ type: 'quiz', key: 'quiz', title: '🧠 오늘의 상식 퀴즈', items: data.quiz });
+    if (wantHist && data.history && data.history.length) qset.push({ type: 'quiz', key: 'history', title: '📜 한국사 퀴즈 · 한능검 1급', items: data.history });
+    var hasQuiz = qset.length > 0;
     var show = view.show === 'quiz' && !hasQuiz ? 'all' : view.show; // 퀴즈가 없는 날은 전체로
     slides = (showSetup ? [{ type: 'setup' }] : []).concat(show === 'quiz' ? [] : [{ type: 'cover' }],
       show === 'quiz' ? [] : data.issues.map(function (x) { return Object.assign({ type: 'issue' }, x); }),
-      hasQuiz && show !== 'news' ? [{ type: 'quiz' }] : [], [{ type: 'end' }]);
+      show !== 'news' ? qset : [], [{ type: 'end' }]);
     if (changed && !keepPos) {
       i = 0;
       var saved = parseInt(ls('issue-pos-' + view.show + d.generatedAt), 10);
@@ -621,12 +633,14 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     var C = showSetup ? 1 : 0;
     if (s.type === 'setup') {
       var f = form || { job: '', interests: [], note: '' };
-      var chips = INTERESTS.map(function (v) { return '<button type="button" data-chip="1" aria-pressed="' + (f.interests.indexOf(v) >= 0) + '">' + esc(v) + '</button>'; }).join('');
+      var chips = INTEREST_GROUPS.map(function (g) {
+        return '<div class="igrp"><span>' + esc(g[0]) + '</span><div class="chips">' + g[1].map(function (v) { return '<button type="button" data-chip="1" aria-pressed="' + (f.interests.indexOf(v) >= 0) + '">' + esc(v) + '</button>'; }).join('') + '</div></div>';
+      }).join('');
       return '<div class="stripe" style="--cat:var(--accent)"></div><div class="inner">' +
         '<h1>나에게 맞는 직무 카드 받기</h1>' +
         '<p>주요 이슈 10개에 더해, 내 직업과 관심분야에 맞춘 직무 카드를 원하는 시간에 만들어 드려요. 직무 카드는 중요한 소식이 많으면 여러 장, 없으면 쉬어요.</p>' +
         '<label>직업 또는 하는 일<input id="f-job" type="text" maxlength="150" placeholder="예: 병원 간호사, 마케팅 기획, 대학생(전기공학)" value="' + esc(f.job) + '"></label>' +
-        '<div style="display:grid;gap:8px"><b style="font-size:13px">관심분야 (여러 개 선택)</b><div class="chips">' + chips + '</div></div>' +
+        '<div style="display:grid;gap:8px"><b style="font-size:13px">관심분야 (여러 개 선택)</b>' + chips + '</div>' +
         '<div style="display:grid;gap:8px"><b style="font-size:13px">알림 받을 시간</b>' +
         '<input id="f-time" type="time" step="300" value="' + esc((f.schedule || DEFAULT_SCHED).time) + '">' +
         '<div class="chips"><button type="button" data-light="1" aria-pressed="' + (f.light !== false) + '">가벼운 카드 2~3장 섞기 (연예·트렌드·생활)</button></div>' +
@@ -644,7 +658,9 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     if (s.type === 'cover') {
       var toc = data.issues.map(function (x, k) {
         return '<li><button type="button" data-jump="' + (C + k + 1) + '" style="--c:' + col(x.cat) + '"><span class="n">' + String(k + 1).padStart(2, '0') + '</span><span>' + esc(x.title) + '</span></button></li>';
-      }).join('') + (data.quiz && data.quiz.length && view.show !== 'news' ? '<li><button type="button" data-jump="' + (C + data.issues.length + 1) + '" style="--c:var(--c-trend)"><span class="n">🧠</span><span>오늘의 상식 퀴즈 ' + data.quiz.length + '문제</span></button></li>' : '');
+      }).join('') + slides.map(function (q, k) {
+        return q.type === 'quiz' ? '<li><button type="button" data-jump="' + k + '" style="--c:var(--c-trend)"><span class="n">' + q.title.split(' ')[0] + '</span><span>' + esc(q.title.slice(q.title.indexOf(' ') + 1)) + ' ' + q.items.length + '문제</span></button></li>' : '';
+      }).join('');
       return '<div class="stripe" style="--cat:var(--ink)"></div><div class="inner">' +
         '<div class="date">' + esc(data.date) + ' · ' + esc(timeLabel(mySched())) + ' 브리핑</div>' +
         '<h1>' + esc(data.headline) + '</h1>' +
@@ -654,18 +670,18 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     if (s.type === 'end') {
       return '<div class="stripe" style="--cat:var(--ink)"></div><div class="inner">' +
         '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16 9.5"/></svg>' +
-        '<h2>' + (slides[C] && slides[C].type === 'quiz' ? '오늘 상식 퀴즈를 모두 풀었어요' : '오늘 이슈 ' + data.issues.length + '개를 모두 봤어요') + '</h2>' +
+        '<h2>' + (slides[C] && slides[C].type === 'quiz' ? '오늘 퀴즈를 모두 풀었어요' : '오늘 이슈 ' + data.issues.length + '개를 모두 봤어요') + '</h2>' +
         '<p>다음 브리핑은 ' + esc(schedLabel()) + '에 도착합니다.' + (mySched().holidays !== false ? '<br>공휴일에는 쉬어 갑니다.' : '') + '</p>' +
         '<div class="controls" style="grid-template-columns:1fr;width:100%"><button type="button" data-jump="' + C + '">처음부터 다시 보기</button></div>' + refreshBlock() + '</div>';
     }
     if (s.type === 'quiz') {
-      var qs = data.quiz.map(function (q, k) {
-        return '<div class="qz' + (qOpen[data.generatedAt + k] ? ' open' : '') + '"><div class="qz-top"><span class="ic" aria-hidden="true">' + esc(q.icon || '❓') + '</span>Q' + (k + 1) + (q.label ? ' · ' + esc(q.label) : '') + '</div>' +
+      var qs = s.items.map(function (q, k) {
+        return '<div class="qz' + (qOpen[data.generatedAt + s.key + k] ? ' open' : '') + '"><div class="qz-top"><span class="ic" aria-hidden="true">' + esc(q.icon || '❓') + '</span>Q' + (k + 1) + (q.label ? ' · ' + esc(q.label) : '') + '</div>' +
           '<p class="qz-q">' + esc(q.q) + '</p>' +
-          '<button type="button" class="qz-btn" data-reveal="' + k + '">눌러서 정답 보기</button>' +
+          '<button type="button" class="qz-btn" data-reveal="' + s.key + k + '">눌러서 정답 보기</button>' +
           '<div class="qz-ans"><b>' + esc(q.a) + '</b>' + (q.explain ? '<p>' + esc(q.explain) + '</p>' : '') + '</div></div>';
       }).join('');
-      return '<div class="stripe"></div><div class="inner"><h2>🧠 오늘의 상식 퀴즈</h2><p class="qz-sub">먼저 생각해 보고, 눌러서 정답을 확인하세요.</p>' + qs + '</div>';
+      return '<div class="stripe"></div><div class="inner"><h2>' + esc(s.title) + '</h2><p class="qz-sub">먼저 생각해 보고, 눌러서 정답을 확인하세요.</p>' + qs + '</div>';
     }
     var src = (s.sources || []).map(function (x) { return '<a href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a>'; }).join('');
     if (view.mode === 'cn') {
@@ -701,7 +717,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
   function makeCard(k, cls) {
     var s = slides[k], el = document.createElement('article');
     el.className = 'card ' + (s.type !== 'issue' ? s.type + ' ' : (view.mode === 'cn' ? 'cn ' : '')) + (cls || '');
-    el.style.setProperty('--cat', s.type === 'quiz' ? 'var(--c-trend)' : (s.cat ? col(s.cat) : 'var(--ink)'));
+    el.style.setProperty('--cat', s.type === 'quiz' ? (s.key === 'history' ? 'var(--c-pol)' : 'var(--c-trend)') : (s.cat ? col(s.cat) : 'var(--ink)'));
     el.innerHTML = html(s);
     return el;
   }
@@ -719,7 +735,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     bind(cur);
     Array.prototype.forEach.call(bars.children, function (b, k) { b.classList.toggle('on', k <= i); });
     var t = slides[i].type;
-    document.getElementById('count').textContent = !data ? '' : (t === 'cover' ? '표지' : (t === 'quiz' ? '상식 퀴즈' : (t === 'end' ? '끝' : (t === 'setup' ? '맞춤 설정' : (i - (showSetup ? 1 : 0)) + ' / ' + data.issues.length))));
+    document.getElementById('count').textContent = !data ? '' : (t === 'cover' ? '표지' : (t === 'quiz' ? (slides[i].key === 'history' ? '한국사 퀴즈' : '상식 퀴즈') : (t === 'end' ? '끝' : (t === 'setup' ? '맞춤 설정' : (i - (showSetup ? 1 : 0)) + ' / ' + data.issues.length))));
     document.getElementById('prev').disabled = i === 0;
     document.getElementById('next').disabled = i === slides.length - 1;
     if (data) ls('issue-pos-' + view.show + data.generatedAt, String(i));
