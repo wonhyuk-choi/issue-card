@@ -43,11 +43,11 @@ async function send(list, payload) {
   return ok;
 }
 
-// 테스트: 특정 사람(PROFILE) 또는 전체에게 테스트 알림
+// 테스트·공지: 특정 사람(PROFILE) 또는 전체에게 알림 (TITLE·BODY 있으면 그 문구로)
 if (test) {
   const only = process.env.PROFILE;
   const list = subs.filter((s) => !only || (s.profile || 'p1') === only);
-  const ok = await send(list, { title: '이슈 카드 알림 테스트', body: '이 알림이 보이면 설정 완료예요.', url: site });
+  const ok = await send(list, { title: process.env.TITLE || '이슈 카드 알림 테스트', body: process.env.BODY || '이 알림이 보이면 설정 완료예요.', url: site });
   console.log(`${ok}/${list.length} 기기에 보냄`);
   process.exit(list.length && !ok ? 1 : 0);
 }

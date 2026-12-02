@@ -118,6 +118,22 @@ ul.pts li::before { content: ""; position: absolute; left: 2px; top: .7em; width
 .hint svg { flex: none; animation: nudge 1.6s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: translateX(-6px); } }
 
+/* 상식 퀴즈: 탭하면 정답 공개 */
+.quiz .inner { gap: 14px; }
+.quiz h2 { font-size: 24px; }
+.qz-sub { margin: -6px 0 0; font-size: 13.5px; color: var(--muted); }
+.qz { background: var(--soft); border-radius: 16px; padding: 14px; display: grid; gap: 10px; }
+.qz-top { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--cat); letter-spacing: .04em; }
+.qz-top .ic { font-size: 18px; }
+.qz-q { margin: 0; font-size: 17px; line-height: 1.5; font-weight: 700; word-break: keep-all; }
+.qz-btn { height: 44px; border-radius: 12px; border: 1.5px dashed var(--cat); background: transparent; color: var(--cat); font: 600 15px var(--f-text); cursor: pointer; }
+.qz-ans { display: none; gap: 6px; }
+.qz.open .qz-btn { display: none; }
+.qz.open .qz-ans { display: grid; animation: qzin .25s ease-out; }
+@keyframes qzin { from { opacity: 0; transform: translateY(4px); } }
+.qz-ans b { font-size: 20px; color: var(--cat); word-break: keep-all; }
+.qz-ans p { margin: 0; font-size: 14.5px; line-height: 1.6; word-break: keep-all; }
+
 .end .inner { align-content: center; min-height: 100%; box-sizing: border-box; text-align: center; justify-items: center; }
 .end h2 { font-size: 24px; }
 .end p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.6; word-break: keep-all; }
@@ -359,6 +375,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     return [1, 2, 3, 4, 5, 6, 0].filter(function (n) { return d.indexOf(n) >= 0; }).map(function (n) { return DAY_NAMES[n]; }).join('·') + '요일';
   }
   var sched = null;
+  var qOpen = {}; // 정답을 연 퀴즈 (다시 그려도 열린 채로)
   var noFile = {}; // 아직 맞춤 카드가 없는 사람은 기본 카드(p1)를 보여 줌
   function dataFile() { var f = 'data/' + (profileId || 'p1') + '.json'; return noFile[f] ? 'data/p1.json' : f; }
   function mySched() { return sched || (form && form.schedule) || DEFAULT_SCHED; }
@@ -372,7 +389,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     raw = d;
     var mine = !!profileId || !form;
     data = mine ? d : Object.assign({}, d, { issues: d.issues.filter(function (x) { return x.cat !== 'job'; }) });
-    slides = (showSetup ? [{ type: 'setup' }] : []).concat([{ type: 'cover' }], data.issues.map(function (x) { return Object.assign({ type: 'issue' }, x); }), [{ type: 'end' }]);
+    slides = (showSetup ? [{ type: 'setup' }] : []).concat([{ type: 'cover' }], data.issues.map(function (x) { return Object.assign({ type: 'issue' }, x); }), (data.quiz && data.quiz.length ? [{ type: 'quiz' }] : []), [{ type: 'end' }]);
     if (changed && !keepPos) {
       i = 0;
       var saved = parseInt(ls('issue-pos-' + d.generatedAt), 10);
@@ -411,7 +428,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
       if (!data) { slides = [{ type: 'error' }]; i = 0; render(false); }
     }).then(function () { loadingNow = false; rerenderIfPanel(); if (loadedFile && loadedFile !== dataFile()) load(false); });
   }
-  function rerenderIfPanel() { if (data && slides[i] && slides[i].type !== 'issue' && slides[i].type !== 'setup') render(false); }
+  function rerenderIfPanel() { if (data && slides[i] && slides[i].type !== 'issue' && slides[i].type !== 'setup' && slides[i].type !== 'quiz') render(false); }
 
   /* ---------- 설치·알림 ---------- */
   var ua = navigator.userAgent;
@@ -620,7 +637,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     if (s.type === 'cover') {
       var toc = data.issues.map(function (x, k) {
         return '<li><button type="button" data-jump="' + (C + k + 1) + '" style="--c:' + col(x.cat) + '"><span class="n">' + String(k + 1).padStart(2, '0') + '</span><span>' + esc(x.title) + '</span></button></li>';
-      }).join('');
+      }).join('') + (data.quiz && data.quiz.length ? '<li><button type="button" data-jump="' + (C + data.issues.length + 1) + '" style="--c:var(--c-trend)"><span class="n">🧠</span><span>오늘의 상식 퀴즈 ' + data.quiz.length + '문제</span></button></li>' : '');
       return '<div class="stripe" style="--cat:var(--ink)"></div><div class="inner">' +
         '<div class="date">' + esc(data.date) + ' · ' + esc(timeLabel(mySched())) + ' 브리핑</div>' +
         '<h1>' + esc(data.headline) + '</h1>' +
@@ -633,6 +650,15 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
         '<h2>오늘 이슈 ' + data.issues.length + '개를 모두 봤어요</h2>' +
         '<p>다음 브리핑은 ' + esc(schedLabel()) + '에 도착합니다.' + (mySched().holidays !== false ? '<br>공휴일에는 쉬어 갑니다.' : '') + '</p>' +
         '<div class="controls" style="grid-template-columns:1fr;width:100%"><button type="button" data-jump="' + C + '">처음부터 다시 보기</button></div>' + refreshBlock() + '</div>';
+    }
+    if (s.type === 'quiz') {
+      var qs = data.quiz.map(function (q, k) {
+        return '<div class="qz' + (qOpen[data.generatedAt + k] ? ' open' : '') + '"><div class="qz-top"><span class="ic" aria-hidden="true">' + esc(q.icon || '❓') + '</span>Q' + (k + 1) + (q.label ? ' · ' + esc(q.label) : '') + '</div>' +
+          '<p class="qz-q">' + esc(q.q) + '</p>' +
+          '<button type="button" class="qz-btn" data-reveal="' + k + '">눌러서 정답 보기</button>' +
+          '<div class="qz-ans"><b>' + esc(q.a) + '</b>' + (q.explain ? '<p>' + esc(q.explain) + '</p>' : '') + '</div></div>';
+      }).join('');
+      return '<div class="stripe"></div><div class="inner"><h2>🧠 오늘의 상식 퀴즈</h2><p class="qz-sub">먼저 생각해 보고, 눌러서 정답을 확인하세요.</p>' + qs + '</div>';
     }
     var src = (s.sources || []).map(function (x) { return '<a href="' + esc(x.u) + '" target="_blank" rel="noopener">' + esc(x.t) + '</a>'; }).join('');
     if (view.mode === 'cn') {
@@ -668,7 +694,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
   function makeCard(k, cls) {
     var s = slides[k], el = document.createElement('article');
     el.className = 'card ' + (s.type !== 'issue' ? s.type + ' ' : (view.mode === 'cn' ? 'cn ' : '')) + (cls || '');
-    el.style.setProperty('--cat', s.cat ? col(s.cat) : 'var(--ink)');
+    el.style.setProperty('--cat', s.type === 'quiz' ? 'var(--c-trend)' : (s.cat ? col(s.cat) : 'var(--ink)'));
     el.innerHTML = html(s);
     return el;
   }
@@ -686,7 +712,7 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     bind(cur);
     Array.prototype.forEach.call(bars.children, function (b, k) { b.classList.toggle('on', k <= i); });
     var t = slides[i].type;
-    document.getElementById('count').textContent = !data ? '' : (t === 'cover' ? '표지' : (t === 'end' ? '끝' : (t === 'setup' ? '맞춤 설정' : (i - (showSetup ? 1 : 0)) + ' / ' + data.issues.length)));
+    document.getElementById('count').textContent = !data ? '' : (t === 'cover' ? '표지' : (t === 'quiz' ? '상식 퀴즈' : (t === 'end' ? '끝' : (t === 'setup' ? '맞춤 설정' : (i - (showSetup ? 1 : 0)) + ' / ' + data.issues.length))));
     document.getElementById('prev').disabled = i === 0;
     document.getElementById('next').disabled = i === slides.length - 1;
     if (data) ls('issue-pos-' + data.generatedAt, String(i));
@@ -785,6 +811,8 @@ html, body, button, a, .card, .controls, .controls * , header, header * { touch-
     el.addEventListener('pointercancel', end);
     el.addEventListener('click', function (e) {
       if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; return; }
+      var rv = e.target.closest('[data-reveal]');
+      if (rv) { qOpen[data.generatedAt + rv.getAttribute('data-reveal')] = 1; rv.parentNode.classList.add('open'); return; }
       var dd = e.target.closest('[data-day]');
       if (dd) { dd.setAttribute('aria-pressed', dd.getAttribute('aria-pressed') === 'true' ? 'false' : 'true'); return; }
       var lb = e.target.closest('[data-light]');

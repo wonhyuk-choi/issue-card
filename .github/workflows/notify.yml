@@ -13,6 +13,14 @@ on:
         description: '테스트할 사람 id (비우면 전체)'
         type: string
         default: ''
+      title:
+        description: '알림 제목 (비우면 테스트 문구)'
+        type: string
+        default: ''
+      body:
+        description: '알림 내용 (비우면 테스트 문구)'
+        type: string
+        default: ''
 concurrency:
   group: notify-${{ github.sha }}
   cancel-in-progress: false
@@ -33,3 +41,5 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.test }}
           PROFILE: ${{ inputs.profile }}
+          TITLE: ${{ inputs.title }}
+          BODY: ${{ inputs.body }}
